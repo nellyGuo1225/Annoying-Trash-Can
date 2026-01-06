@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>煩躁垃圾桶 - 釋放你的壓力</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%2394a3b8' fill-opacity='0.1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+        }
+
+        /* 自定義動畫：紙團揉皺並消失 */
+        @keyframes crumple-throw {
+            0% { transform: scale(1) rotate(0deg); opacity: 1; }
+            20% { transform: scale(0.8) rotate(-5deg); }
+            40% { transform: scale(0.2) rotate(10deg); opacity: 0.8; }
+            100% { transform: scale(0) translateY(200px); opacity: 0; }
+        }
+        .anim-crumple { animation: crumple-throw 0.8s cubic-bezier(0.36, 0, 0.66, -0.56) forwards; }
+
+        /* 垃圾桶搖晃動畫 */
+        @keyframes trash-shake {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(-10deg); }
+            50% { transform: rotate(10deg); }
+            75% { transform: rotate(-5deg); }
+        }
+        .anim-shake { animation: trash-shake 0.4s ease-in-out; }
+
+        /* 滑桿樣式 */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid #6366f1;
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #e2e8f0;
+            border-radius: 999px;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4 selection:bg-indigo-100 selection:text-indigo-700">
+
+    <div class="max-w-md w-full relative">
+        
+        <!-- 背景裝飾光暈 -->
+        <div class="absolute -top-10 -left-10 w-40 h-40 bg-purple-300 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob"></div>
+        <div class="absolute -top-10 -right-10 w-40 h-40 bg-indigo-300 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob animation-delay-2000"></div>
+        <div class="absolute -bottom-10 left-20 w-40 h-40 bg-pink-300 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob animation-delay-4000"></div>
+
+        <!-- 主卡片 -->
+        <div class="relative bg-white/80 backdrop-blur-lg shadow-2xl rounded-3xl overflow-hidden border border-white/50 transition-all duration-300 hover:shadow-indigo-200/50 flex flex-col max-h-[90vh]">
+            
+            <!-- 頭部區域 -->
+            <div class="px-8 pt-6 pb-2 text-center shrink-0">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-indigo-50 text-indigo-500 mb-2 shadow-inner ring-4 ring-white">
+                    <i class="fa-solid fa-trash-can text-2xl" id="headerIcon"></i>
+                </div>
+                <h1 class="text-xl font-bold text-slate-800 tracking-tight">煩躁垃圾桶</h1>
+                <p class="text-slate-500 text-xs mt-1 font-light">精靈正在聽，丟進去就沒事了。</p>
+            </div>
+
+            <!-- 滾動內容區域 (防止小螢幕溢出) -->
+            <div class="px-8 py-2 overflow-y-auto no-scrollbar flex-grow">
+                
+                <!-- 1. 煩躁分類 (Tags) -->
+                <div class="mb-4">
+                    <label class="block text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wider">這關於什麼？</label>
+                    <div class="flex flex-wrap gap-2" id="categoryContainer">
+                        <!-- 分類將由 JS 動態生成 -->
+                    </div>
+                    <input type="hidden" id="selectedCategory" value="瑣事">
+                </div>
+
+                <!-- 2. 輸入區域 -->
+                <div class="relative group mb-4">
+                    <div class="absolute -inset-0.5 bg-gradient-to-r from-indigo-500 to-purple-500 rounded-2xl opacity-20 group-hover:opacity-40 transition duration-300 blur"></div>
+                    <textarea 
+                        id="annoyanceInput" 
+                        class="relative w-full h-32 p-4 bg-white border border-slate-200 rounded-xl text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-transparent resize-none transition-all duration-200 text-sm leading-relaxed shadow-sm no-scrollbar"
+                        placeholder="寫下那些讓你心煩的事..."
+                    ></textarea>
+                    
+                    <!-- 紙團動畫層 -->
+                    <div id="paperBall" class="absolute top-0 left-0 w-full h-full bg-white rounded-xl shadow-md border border-slate-200 hidden flex items-center justify-center z-10 p-4 overflow-hidden pointer-events-none">
+                        <p id="paperText" class="text-slate-700 text-xs line-clamp-4 opacity-50"></p>
+                    </div>
+                </div>
+
+                <!-- 3. 煩躁指數 (Slider) -->
+                <div class="mb-2">
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="text-xs font-semibold text-slate-500 uppercase tracking-wider">煩躁指數</label>
+                        <span id="levelValue" class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">50%</span>
+                    </div>
+                    <input type="range" id="annoyanceLevel" min="1" max="100" value="50" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+                    <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                        <span>有點煩</span>
+                        <span>超火大</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 底部操作區域 -->
+            <div class="px-8 pb-6 pt-2 shrink-0 bg-white/50 backdrop-blur-sm z-20">
+                <button 
+                    onclick="window.throwAway()" 
+                    id="throwBtn"
+                    class="group w-full relative py-3 px-4 bg-slate-800 text-white rounded-xl font-medium shadow-lg hover:bg-slate-700 active:scale-[0.98] transition-all duration-200 overflow-hidden disabled:opacity-50 disabled:cursor-not-allowed mb-3"
+                >
+                    <div class="absolute inset-0 w-full h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300 mix-blend-overlay"></div>
+                    <span class="relative flex items-center justify-center gap-2">
+                        <span id="throwBtnText">丟進垃圾桶</span>
+                        <i class="fa-solid fa-paper-plane group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform duration-300" id="throwBtnIcon"></i>
+                    </span>
+                </button>
+
+                <!-- 統計與紀錄連結 -->
+                <div class="flex justify-between items-center text-xs text-slate-400">
+                    <span id="trashCountDisplay">已銷毀 <strong class="text-indigo-500" id="count">0</strong> 個煩惱</span>
+                    <div class="flex gap-3">
+                        <button onclick="window.openAnalysis()" class="hover:text-indigo-600 transition-colors flex items-center gap-1"><i class="fa-solid fa-chart-pie"></i> 分析</button>
+                        <button onclick="window.openHistory()" class="hover:text-indigo-600 transition-colors flex items-center gap-1"><i class="fa-solid fa-clock-rotate-left"></i> 紀錄</button>
+                        <button onclick="window.clearHistory()" class="hover:text-red-400 transition-colors">重置</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. 垃圾桶精靈的低語 (Toast/Message) -->
+        <div id="spiritToast" class="fixed bottom-8 left-1/2 -translate-x-1/2 w-[90%] max-w-sm bg-slate-800/95 backdrop-blur-md text-white px-5 py-4 rounded-2xl shadow-2xl opacity-0 translate-y-10 transition-all duration-500 z-50 pointer-events-none flex gap-4 border border-slate-700 items-start">
+            <div class="text-2xl mt-1">👻</div>
+            <div>
+                <h4 class="text-indigo-300 text-xs font-bold uppercase mb-1 tracking-wide">垃圾桶精靈說：</h4>
+                <p id="spiritMessage" class="text-sm font-medium leading-snug">煩惱已清理！心情好點了嗎？</p>
+            </div>
+        </div>
+
+        <!-- 歷史紀錄 Modal -->
+        <div id="historyModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[60] hidden flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[80vh] overflow-hidden flex flex-col transform scale-95 transition-transform duration-300" id="historyModalContent">
+                <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                    <h3 class="font-bold text-slate-700">🗑️ 回收桶紀錄</h3>
+                    <button onclick="window.closeHistory()" class="text-slate-400 hover:text-slate-600 w-8 h-8 rounded-full hover:bg-slate-200 flex items-center justify-center transition-colors"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="p-0 overflow-y-auto flex-grow bg-slate-50/50" id="historyList">
+                    <!-- Javascript 生成 -->
+                </div>
+                <div class="p-4 border-t border-slate-100 text-center text-xs text-slate-400" id="historyFooter">
+                    載入中...
+                </div>
+            </div>
+        </div>
+
+        <!-- 分析 Modal -->
+        <div id="analysisModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[60] hidden flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[80vh] overflow-hidden flex flex-col transform scale-95 transition-transform duration-300" id="analysisModalContent">
+                <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                    <h3 class="font-bold text-slate-700">📊 煩惱分析室</h3>
+                    <button onclick="window.closeAnalysis()" class="text-slate-400 hover:text-slate-600 w-8 h-8 rounded-full hover:bg-slate-200 flex items-center justify-center transition-colors"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="p-6 overflow-y-auto flex-grow" id="analysisContent">
+                   <!-- Javascript 生成 -->
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- 邏輯腳本 (LocalStorage Version) -->
+    <script>
+        // --- 全局資料 (Local Storage) ---
+        // 變數名稱：trashData
+        let trashData = [];
+
+        // --- 讀取時機：頁面初始化時執行 ---
+        try {
+            const storedData = localStorage.getItem('trashHistory');
+            if (storedData) {
+                trashData = JSON.parse(storedData);
+                console.log('✅ 初始化成功：從 LocalStorage 讀取到資料', trashData);
+            } else {
+                console.log('ℹ️ 初始化：LocalStorage 為空，使用預設值 []');
+                trashData = [];
+            }
+        } catch (e) {
+            console.error('❌ LocalStorage 讀取失敗，重置資料', e);
+            trashData = [];
+        }
+
+        // --- 寫入時機與除錯 ---
+        function saveToLocalStorage() {
+            try {
+                // 每當變數更新，轉換成字串
+                const dataString = JSON.stringify(trashData);
+                localStorage.setItem('trashHistory', dataString);
+                
+                // 除錯 Log
+                console.log('💾 資料已更新，寫入 LocalStorage:', trashData);
+            } catch (e) {
+                console.error("❌ LocalStorage 保存失敗 (可能是空間滿了)", e);
+                alert("儲存失敗：瀏覽器空間可能已滿");
+            }
+        }
+
+        // --- 資料與配置 ---
+        const categories = [
+            { id: 'work', label: '工作', color: 'bg-blue-100 text-blue-600 border-blue-200', barColor: 'bg-blue-500' },
+            { id: 'study', label: '學業', color: 'bg-cyan-100 text-cyan-600 border-cyan-200', barColor: 'bg-cyan-500' },
+            { id: 'relationship', label: '人際', color: 'bg-pink-100 text-pink-600 border-pink-200', barColor: 'bg-pink-500' },
+            { id: 'family', label: '家庭', color: 'bg-rose-100 text-rose-600 border-rose-200', barColor: 'bg-rose-500' },
+            { id: 'money', label: '金錢', color: 'bg-amber-100 text-amber-600 border-amber-200', barColor: 'bg-amber-500' },
+            { id: 'health', label: '健康', color: 'bg-emerald-100 text-emerald-600 border-emerald-200', barColor: 'bg-emerald-500' },
+            { id: 'future', label: '未來', color: 'bg-violet-100 text-violet-600 border-violet-200', barColor: 'bg-violet-500' },
+            { id: 'traffic', label: '交通', color: 'bg-orange-100 text-orange-600 border-orange-200', barColor: 'bg-orange-500' },
+            { id: 'self', label: '自己', color: 'bg-purple-100 text-purple-600 border-purple-200', barColor: 'bg-purple-500' },
+            { id: 'misc', label: '瑣事', color: 'bg-slate-200 text-slate-600 border-slate-300', barColor: 'bg-slate-500' }
+        ];
+
+        const categoryAdvice = {
+            '工作': "工作只是生活的一部分，不是全部。試著劃清界線，下班後把大腦關機。",
+            '學業': "學習是一場馬拉松。專注於自己每天的小進步，效率比時長更重要。",
+            '人際': "對於那些消耗你能量的人，學會設立界線。多花時間陪伴愛你的人。",
+            '家庭': "試著用溝通代替忍耐，給彼此一點空間，距離有時能產生美感。",
+            '金錢': "試著記帳釐清流向，制定一個小小的儲蓄目標，掌控感會讓你安心許多。",
+            '健康': "身體在抗議了，早點睡，多喝水。沒有了健康，其他一切都是零。",
+            '未來': "千里之行，始於足下。只要今天比昨天進步一點點，未來就在你腳下。",
+            '交通': "既然改變不了路況，不如聽個 Podcast，享受這段獨處的時光。",
+            '自己': "接受自己的不完美，那是你獨一無二的一部分。你已經做得很好了。",
+            '瑣事': "試著把它們寫下來，一件件劃掉，享受那種完成的快感。"
+        };
+
+        const spiritWhispers = {
+            low: ["像灰塵一樣拍掉就好。", "深呼吸，不值得煩心。", "喝杯水，這事已經過去了。", "踢開這顆小石子吧。"],
+            medium: ["我吃掉你的煩躁了。", "別帶到明天的早餐桌上。", "你可以控制把它丟掉的瞬間。", "現在這煩惱歸我管了。"],
+            high: ["哇！還好你把它丟了！", "這應該永遠消失在虛空中。", "辛苦了，背這麼久。", "毀滅完成！"]
+        };
+
+        // --- DOM Elements ---
+        const els = {
+            input: document.getElementById('annoyanceInput'),
+            btn: document.getElementById('throwBtn'),
+            paperBall: document.getElementById('paperBall'),
+            paperText: document.getElementById('paperText'),
+            countDisplay: document.getElementById('count'),
+            headerIcon: document.getElementById('headerIcon'),
+            toast: document.getElementById('spiritToast'),
+            toastMsg: document.getElementById('spiritMessage'),
+            levelInput: document.getElementById('annoyanceLevel'),
+            levelValue: document.getElementById('levelValue'),
+            categoryContainer: document.getElementById('categoryContainer'),
+            selectedCategory: document.getElementById('selectedCategory'),
+            historyModal: document.getElementById('historyModal'),
+            historyContent: document.getElementById('historyModalContent'),
+            historyList: document.getElementById('historyList'),
+            historyFooter: document.getElementById('historyFooter'),
+            analysisModal: document.getElementById('analysisModal'),
+            analysisContent: document.getElementById('analysisContent'),
+            analysisModalContent: document.getElementById('analysisModalContent')
+        };
+
+        // --- Initial Rendering ---
+        renderCategories();
+        updateUI(); 
+        
+        // --- Global Functions (Exposed for HTML onclick) ---
+
+        // 1. 丟棄煩惱 (Add)
+        window.throwAway = function() {
+            const text = els.input.value.trim();
+            if (!text) {
+                els.input.focus();
+                els.input.parentElement.classList.add('animate-pulse');
+                setTimeout(() => els.input.parentElement.classList.remove('animate-pulse'), 500);
+                return;
+            }
+
+            const level = parseInt(els.levelInput.value);
+            const category = els.selectedCategory.value;
+
+            // UI 鎖定 & 動畫
+            els.input.disabled = true;
+            els.btn.disabled = true;
+            document.getElementById('throwBtnText').innerText = "處理中...";
+            document.getElementById('throwBtnIcon').className = "fa-solid fa-spinner fa-spin";
+
+            els.paperText.textContent = text;
+            els.paperBall.classList.remove('hidden');
+            
+            requestAnimationFrame(() => {
+                els.paperBall.classList.add('anim-crumple');
+                els.input.classList.add('text-transparent');
+            });
+
+            setTimeout(() => {
+                const record = {
+                    id: Date.now(),
+                    text: text,
+                    category: category,
+                    level: level,
+                    date: new Date().toLocaleString('zh-TW', { hour12: false }),
+                    timestamp: Date.now()
+                };
+
+                trashData.unshift(record);
+                saveToLocalStorage();
+
+                updateUI();
+                els.headerIcon.parentElement.classList.add('animate-bounce');
+                setTimeout(() => els.headerIcon.parentElement.classList.remove('animate-bounce'), 1000);
+                speakSpirit(level);
+                resetUI();
+
+            }, 800);
+        };
+
+        // 2. 刪除單一項目 (Delete)
+        window.deleteItem = function(id) {
+            if(!confirm('要徹底粉碎這條紀錄嗎？')) return;
+
+            trashData = trashData.filter(item => item.id !== id);
+            
+            saveToLocalStorage();
+            updateUI();
+            
+            // 如果是在 Modal 內刪除，重新渲染列表
+            renderHistoryList();
+        };
+
+        // 3. 清空紀錄 (Clear All)
+        window.clearHistory = function() {
+            if(trashData.length === 0) return;
+            if(!confirm('確定要清空垃圾桶並重置所有紀錄嗎？精靈會忘記這一切。')) return;
+
+            trashData = [];
+            saveToLocalStorage();
+            
+            updateUI();
+            renderHistoryList(); 
+            alert('噗！所有紀錄都消失了。');
+        };
+
+        // --- Helper Functions ---
+
+        function updateUI() {
+            els.countDisplay.textContent = trashData.length;
+        }
+
+        function resetUI() {
+            els.input.value = '';
+            els.input.classList.remove('text-transparent');
+            els.input.disabled = false;
+            els.input.focus();
+            els.paperBall.classList.remove('anim-crumple');
+            els.paperBall.classList.add('hidden');
+            els.btn.disabled = false;
+            document.getElementById('throwBtnText').innerText = "丟進垃圾桶";
+            document.getElementById('throwBtnIcon').className = "fa-solid fa-paper-plane group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform duration-300";
+        }
+
+        function speakSpirit(level) {
+            let pool = spiritWhispers.low;
+            if(level > 70) pool = spiritWhispers.high;
+            else if(level > 40) pool = spiritWhispers.medium;
+            const msg = pool[Math.floor(Math.random() * pool.length)];
+            els.toastMsg.textContent = msg;
+            els.toast.classList.remove('opacity-0', 'translate-y-10');
+            setTimeout(() => {
+                els.toast.classList.add('opacity-0', 'translate-y-10');
+            }, 4000);
+        }
+
+        function renderCategories() {
+            els.categoryContainer.innerHTML = categories.map((cat, index) => `
+                <label class="cursor-pointer">
+                    <input type="radio" name="category" value="${cat.label}" class="peer sr-only" ${cat.id === 'misc' ? 'checked' : ''} onchange="document.getElementById('selectedCategory').value = this.value">
+                    <span class="inline-block px-3 py-1 rounded-full text-xs font-medium border transition-all 
+                        bg-white text-slate-500 border-slate-200 
+                        peer-checked:${cat.color} peer-checked:border-transparent peer-checked:ring-1 peer-checked:ring-offset-1 ring-slate-200 hover:bg-slate-50">
+                        ${cat.label}
+                    </span>
+                </label>
+            `).join('');
+        }
+
+        // --- Event Listeners for UI Inputs ---
+        
+        els.input.addEventListener('input', () => {
+            if(els.input.value.trim().length > 0) els.btn.removeAttribute('disabled');
+        });
+
+        els.levelInput.addEventListener('input', (e) => {
+            const val = e.target.value;
+            els.levelValue.textContent = val + '%';
+            let colorClass = 'text-indigo-600 bg-indigo-50';
+            if(val > 70) colorClass = 'text-red-600 bg-red-50';
+            else if(val > 40) colorClass = 'text-orange-600 bg-orange-50';
+            els.levelValue.className = `text-xs font-bold px-2 py-0.5 rounded-full transition-colors ${colorClass}`;
+        });
+
+        // --- Modal Control Functions ---
+        
+        window.openHistory = function() {
+            window.renderHistoryList();
+            els.historyModal.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                els.historyModal.classList.remove('opacity-0');
+                els.historyContent.classList.remove('scale-95');
+            });
+        };
+
+        window.closeHistory = function() {
+            els.historyModal.classList.add('opacity-0');
+            els.historyContent.classList.add('scale-95');
+            setTimeout(() => els.historyModal.classList.add('hidden'), 300);
+        };
+
+        window.openAnalysis = function() {
+            window.renderAnalysis();
+            els.analysisModal.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                els.analysisModal.classList.remove('opacity-0');
+                els.analysisModalContent.classList.remove('scale-95');
+            });
+        };
+
+        window.closeAnalysis = function() {
+            els.analysisModal.classList.add('opacity-0');
+            els.analysisModalContent.classList.add('scale-95');
+            setTimeout(() => els.analysisModal.classList.add('hidden'), 300);
+        };
+
+        // --- Render Functions ---
+
+        window.renderHistoryList = function() {
+            if(trashData.length === 0) {
+                els.historyList.innerHTML = `
+                    <div class="flex flex-col items-center justify-center h-40 text-slate-400">
+                        <i class="fa-regular fa-folder-open text-3xl mb-2"></i>
+                        <p class="text-sm">垃圾桶是空的</p>
+                    </div>`;
+                els.historyFooter.textContent = '目前沒有紀錄';
+                return;
+            }
+
+            els.historyFooter.textContent = `顯示所有 ${trashData.length} 筆紀錄`;
+
+            els.historyList.innerHTML = trashData.map(item => {
+                let levelColor = 'bg-blue-400';
+                if(item.level > 70) levelColor = 'bg-red-400';
+                else if(item.level > 40) levelColor = 'bg-orange-400';
+
+                return `
+                <div class="p-4 border-b border-slate-100 hover:bg-white transition-colors group relative">
+                    <div class="flex justify-between items-start mb-1 pr-6">
+                        <span class="text-[10px] text-slate-400 font-mono">${item.date}</span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">${item.category}</span>
+                    </div>
+                    <button onclick="window.deleteItem(${item.id})" class="absolute top-3 right-3 text-slate-200 hover:text-red-400 transition-colors w-6 h-6 flex items-center justify-center rounded-full hover:bg-red-50" title="刪除此紀錄">
+                        <i class="fa-solid fa-trash-can text-xs"></i>
+                    </button>
+                    <div class="flex gap-3 items-center mt-1">
+                        <div class="w-1 h-8 rounded-full ${levelColor} shrink-0 opacity-50"></div>
+                        <p class="text-sm text-slate-700 line-clamp-2 flex-grow font-light break-all">${item.text}</p>
+                    </div>
+                    <div class="absolute right-4 bottom-2 text-[10px] text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity">
+                        煩躁指數: ${item.level}%
+                    </div>
+                </div>
+            `}).join('');
+        };
+
+        window.renderAnalysis = function() {
+            if (trashData.length === 0) {
+                els.analysisContent.innerHTML = `
+                    <div class="flex flex-col items-center justify-center h-40 text-slate-400">
+                        <i class="fa-solid fa-chart-simple text-3xl mb-2 opacity-50"></i>
+                        <p class="text-sm">還沒有足夠的數據進行分析</p>
+                        <p class="text-xs mt-1">先丟幾個煩惱進來吧！</p>
+                    </div>`;
+                return;
+            }
+
+            const stats = {};
+            let total = trashData.length;
+            trashData.forEach(item => {
+                stats[item.category] = (stats[item.category] || 0) + 1;
+            });
+
+            const sortedCategories = Object.entries(stats).sort((a, b) => b[1] - a[1]);
+            const topCategory = sortedCategories[0];
+            const topCategoryName = topCategory[0];
+            const topCategoryPercentage = Math.round((topCategory[1] / total) * 100);
+            const advice = categoryAdvice[topCategoryName] || "保持深呼吸，一切都會過去的。";
+
+            let summaryHtml = `
+                <div class="mb-6 bg-indigo-50 rounded-xl p-4 border border-indigo-100 text-center relative overflow-hidden">
+                    <div class="relative z-10">
+                        <p class="text-xs text-indigo-400 uppercase font-bold mb-1">主要壓力源</p>
+                        <div class="text-3xl font-bold text-slate-800 mb-2">
+                            ${topCategoryName} <span class="text-indigo-500 text-lg">(${topCategoryPercentage}%)</span>
+                        </div>
+                        <div class="mt-3 pt-3 border-t border-indigo-100 text-left">
+                            <div class="flex items-start gap-2">
+                                <i class="fa-regular fa-lightbulb text-amber-500 mt-0.5"></i>
+                                <p class="text-sm text-slate-600 italic font-light leading-relaxed">"${advice}"</p>
+                            </div>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-quote-right absolute bottom-2 right-2 text-indigo-100 text-6xl -z-0 opacity-50"></i>
+                </div>
+            `;
+
+            let chartHtml = `<div class="space-y-4"><h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">詳細分佈</h4>`;
+            sortedCategories.forEach(([catName, count]) => {
+                const percentage = Math.round((count / total) * 100);
+                const catConfig = categories.find(c => c.label === catName) || categories[categories.length - 1];
+                chartHtml += `
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="font-medium text-slate-600">${catName}</span>
+                            <span class="text-slate-400">${count} 則 (${percentage}%)</span>
+                        </div>
+                        <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                            <div class="${catConfig.barColor} h-2.5 rounded-full transition-all duration-500" style="width: ${percentage}%"></div>
+                        </div>
+                    </div>`;
+            });
+            chartHtml += `</div>`;
+
+            els.analysisContent.innerHTML = summaryHtml + chartHtml;
+        };
+
+        // Modal Outside Clicks
+        els.historyModal.addEventListener('click', (e) => { if(e.target === els.historyModal) window.closeHistory(); });
+        els.analysisModal.addEventListener('click', (e) => { if(e.target === els.analysisModal) window.closeAnalysis(); });
+
+    </script>
+</body>
+</html>
