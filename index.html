@@ -187,13 +187,18 @@
 
     </div>
 
-    <!-- 邏輯腳本 (LocalStorage Version) -->
+    <!-- 邏輯腳本 (LocalStorage + Webhook Version) -->
     <script>
+        // ============================================
+        // 設定區：請將下方的 URL 換成你的 Make.com Webhook URL
+        // ============================================
+        const NOTION_WEBHOOK_URL = "https://hook.us2.make.com/exwdqj7qqkxwbetfsg58426piw5otpll"; 
+        // ============================================
+
         // --- 全局資料 (Local Storage) ---
-        // 變數名稱：trashData
         let trashData = [];
 
-        // --- 讀取時機：頁面初始化時執行 ---
+        // --- 讀取時機 ---
         try {
             const storedData = localStorage.getItem('trashHistory');
             if (storedData) {
@@ -208,19 +213,30 @@
             trashData = [];
         }
 
-        // --- 寫入時機與除錯 ---
+        // --- 寫入時機 ---
         function saveToLocalStorage() {
             try {
-                // 每當變數更新，轉換成字串
                 const dataString = JSON.stringify(trashData);
                 localStorage.setItem('trashHistory', dataString);
-                
-                // 除錯 Log
                 console.log('💾 資料已更新，寫入 LocalStorage:', trashData);
             } catch (e) {
-                console.error("❌ LocalStorage 保存失敗 (可能是空間滿了)", e);
-                alert("儲存失敗：瀏覽器空間可能已滿");
+                console.error("❌ LocalStorage 保存失敗", e);
             }
+        }
+
+        // --- 新增：傳送到 Notion (透過 Webhook) ---
+        function sendToNotion(record) {
+            if (!NOTION_WEBHOOK_URL) return;
+
+            console.log("🚀 正在傳送資料到 Notion...", record);
+            fetch(NOTION_WEBHOOK_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(record)
+            }).then(response => {
+                if (response.ok) console.log("✅ 成功傳送到 Notion!");
+                else console.error("❌ 傳送到 Notion 失敗:", response.statusText);
+            }).catch(error => console.error("❌ 網路錯誤:", error));
         }
 
         // --- 資料與配置 ---
@@ -238,16 +254,22 @@
         ];
 
         const categoryAdvice = {
-            '工作': "工作只是生活的一部分，不是全部。試著劃清界線，下班後把大腦關機。",
-            '學業': "學習是一場馬拉松。專注於自己每天的小進步，效率比時長更重要。",
-            '人際': "對於那些消耗你能量的人，學會設立界線。多花時間陪伴愛你的人。",
-            '家庭': "試著用溝通代替忍耐，給彼此一點空間，距離有時能產生美感。",
-            '金錢': "試著記帳釐清流向，制定一個小小的儲蓄目標，掌控感會讓你安心許多。",
-            '健康': "身體在抗議了，早點睡，多喝水。沒有了健康，其他一切都是零。",
-            '未來': "千里之行，始於足下。只要今天比昨天進步一點點，未來就在你腳下。",
-            '交通': "既然改變不了路況，不如聽個 Podcast，享受這段獨處的時光。",
-            '自己': "接受自己的不完美，那是你獨一無二的一部分。你已經做得很好了。",
-            '瑣事': "試著把它們寫下來，一件件劃掉，享受那種完成的快感。"
+            '工作': "工作只是生活的一部分。試著劃清界線，下班後把大腦關機。",
+            '學業': "學習是一場馬拉松。專注於每天的小進步，效率比時長更重要。",
+            '人際': "對消耗能量的人設立界線。多花時間陪伴愛你的人。",
+            '家庭': "試著用溝通代替忍耐，給彼此空間，距離有時能產生美感。",
+            '金錢': "試著記帳釐清流向，制定儲蓄目標，掌控感會讓你安心。",
+            '健康': "身體在抗議了，早點睡，多喝水。沒有健康，一切都是零。",
+            '未來': "千里之行始於足下。只要今天比昨天進步一點，未來就在腳下。",
+            '交通': "既然改變不了路況，不如聽個 Podcast，享受獨處時光。",
+            '自己': "接受自己的不完美，你已經做得很好了。",
+            '瑣事': "試著把它們寫下來，一件件劃掉，享受完成的快感。"
+        };
+        
+        const periodAdvice = {
+            '上旬': "月初的焦慮通常來自於「未知的開始」。建議先列出本月最重要的 3 件事即可，不要被目標壓垮。",
+            '中旬': "月中是耐力賽，疲憊感開始累積。如果感到卡關，試著安排一個「無所事事的下午」來充電。",
+            '下旬': "月底的煩躁常源於截止日或帳單。深呼吸，一件一件解決，告訴自己：「過了這幾天，又是新的開始。」"
         };
 
         const spiritWhispers = {
@@ -283,9 +305,8 @@
         renderCategories();
         updateUI(); 
         
-        // --- Global Functions (Exposed for HTML onclick) ---
+        // --- Global Functions ---
 
-        // 1. 丟棄煩惱 (Add)
         window.throwAway = function() {
             const text = els.input.value.trim();
             if (!text) {
@@ -298,7 +319,6 @@
             const level = parseInt(els.levelInput.value);
             const category = els.selectedCategory.value;
 
-            // UI 鎖定 & 動畫
             els.input.disabled = true;
             els.btn.disabled = true;
             document.getElementById('throwBtnText').innerText = "處理中...";
@@ -313,17 +333,19 @@
             });
 
             setTimeout(() => {
+                const now = Date.now();
                 const record = {
-                    id: Date.now(),
+                    id: now,
                     text: text,
                     category: category,
                     level: level,
-                    date: new Date().toLocaleString('zh-TW', { hour12: false }),
-                    timestamp: Date.now()
+                    date: new Date(now).toLocaleString('zh-TW', { hour12: false }),
+                    timestamp: now // 確保有這個欄位供日期分析使用
                 };
 
                 trashData.unshift(record);
                 saveToLocalStorage();
+                sendToNotion(record);
 
                 updateUI();
                 els.headerIcon.parentElement.classList.add('animate-bounce');
@@ -334,27 +356,19 @@
             }, 800);
         };
 
-        // 2. 刪除單一項目 (Delete)
         window.deleteItem = function(id) {
             if(!confirm('要徹底粉碎這條紀錄嗎？')) return;
-
             trashData = trashData.filter(item => item.id !== id);
-            
             saveToLocalStorage();
             updateUI();
-            
-            // 如果是在 Modal 內刪除，重新渲染列表
             renderHistoryList();
         };
 
-        // 3. 清空紀錄 (Clear All)
         window.clearHistory = function() {
             if(trashData.length === 0) return;
             if(!confirm('確定要清空垃圾桶並重置所有紀錄嗎？精靈會忘記這一切。')) return;
-
             trashData = [];
             saveToLocalStorage();
-            
             updateUI();
             renderHistoryList(); 
             alert('噗！所有紀錄都消失了。');
@@ -403,8 +417,7 @@
             `).join('');
         }
 
-        // --- Event Listeners for UI Inputs ---
-        
+        // --- Event Listeners ---
         els.input.addEventListener('input', () => {
             if(els.input.value.trim().length > 0) els.btn.removeAttribute('disabled');
         });
@@ -419,7 +432,6 @@
         });
 
         // --- Modal Control Functions ---
-        
         window.openHistory = function() {
             window.renderHistoryList();
             els.historyModal.classList.remove('hidden');
@@ -451,7 +463,6 @@
         };
 
         // --- Render Functions ---
-
         window.renderHistoryList = function() {
             if(trashData.length === 0) {
                 els.historyList.innerHTML = `
@@ -501,19 +512,55 @@
                 return;
             }
 
-            const stats = {};
+            // 1. 分類統計 (Category Stats)
+            const catStats = {};
             let total = trashData.length;
+            
+            // 2. 日期與週期統計 (Date & Period Stats)
+            const dayCounts = {}; // { 25: 5, 1: 2 }
+            const periodCounts = { '上旬': 0, '中旬': 0, '下旬': 0 };
+
             trashData.forEach(item => {
-                stats[item.category] = (stats[item.category] || 0) + 1;
+                // Category
+                catStats[item.category] = (catStats[item.category] || 0) + 1;
+
+                // Date
+                const dateObj = new Date(item.timestamp || item.id); 
+                const day = dateObj.getDate();
+                
+                // Day Count
+                dayCounts[day] = (dayCounts[day] || 0) + 1;
+
+                // Period Count
+                if(day <= 10) periodCounts['上旬']++;
+                else if(day <= 20) periodCounts['中旬']++;
+                else periodCounts['下旬']++;
             });
 
-            const sortedCategories = Object.entries(stats).sort((a, b) => b[1] - a[1]);
+            // --- 排序與計算 (Category) ---
+            const sortedCategories = Object.entries(catStats).sort((a, b) => b[1] - a[1]);
             const topCategory = sortedCategories[0];
             const topCategoryName = topCategory[0];
             const topCategoryPercentage = Math.round((topCategory[1] / total) * 100);
-            const advice = categoryAdvice[topCategoryName] || "保持深呼吸，一切都會過去的。";
+            const catAdvice = categoryAdvice[topCategoryName] || "保持深呼吸，一切都會過去的。";
 
-            let summaryHtml = `
+            // --- 排序與計算 (Date/Period) ---
+            // 找出煩惱最多的時期 (上/中/下旬)
+            const topPeriodEntry = Object.entries(periodCounts).sort((a, b) => b[1] - a[1])[0];
+            const topPeriodName = topPeriodEntry[0]; 
+            const pAdvice = periodAdvice[topPeriodName];
+
+            // 找出煩惱最多的具體日期 (Top 3 Days)
+            const topDays = Object.entries(dayCounts)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 3)
+                .map(([day, count]) => `<span class="bg-red-100 text-red-600 px-1.5 rounded text-xs mx-0.5">${day}號</span>`)
+                .join('');
+
+            // --- HTML 生成 ---
+
+            // A. 主要摘要 (Category Focus)
+            let html = `
                 <div class="mb-6 bg-indigo-50 rounded-xl p-4 border border-indigo-100 text-center relative overflow-hidden">
                     <div class="relative z-10">
                         <p class="text-xs text-indigo-400 uppercase font-bold mb-1">主要壓力源</p>
@@ -523,7 +570,7 @@
                         <div class="mt-3 pt-3 border-t border-indigo-100 text-left">
                             <div class="flex items-start gap-2">
                                 <i class="fa-regular fa-lightbulb text-amber-500 mt-0.5"></i>
-                                <p class="text-sm text-slate-600 italic font-light leading-relaxed">"${advice}"</p>
+                                <p class="text-sm text-slate-600 italic font-light leading-relaxed">"${catAdvice}"</p>
                             </div>
                         </div>
                     </div>
@@ -531,11 +578,43 @@
                 </div>
             `;
 
-            let chartHtml = `<div class="space-y-4"><h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">詳細分佈</h4>`;
+            // B. 週期分析 (Cycle Analysis) - New Feature
+            html += `
+                <div class="mb-6">
+                    <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <i class="fa-regular fa-calendar-days"></i> 月度週期分析
+                    </h4>
+                    <div class="bg-orange-50 rounded-xl p-4 border border-orange-100">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-sm font-bold text-orange-800">高峰期：${topPeriodName}</span>
+                            <div class="text-xs text-orange-600">
+                                頻繁日：${topDays || '無資料'}
+                            </div>
+                        </div>
+                        <div class="flex gap-1 h-2 mb-3">
+                            <div class="bg-emerald-400 h-full rounded-l transition-all" style="width: ${(periodCounts['上旬']/total)*100}%" title="上旬"></div>
+                            <div class="bg-yellow-400 h-full transition-all" style="width: ${(periodCounts['中旬']/total)*100}%" title="中旬"></div>
+                            <div class="bg-rose-400 h-full rounded-r transition-all" style="width: ${(periodCounts['下旬']/total)*100}%" title="下旬"></div>
+                        </div>
+                        <div class="flex justify-between text-[10px] text-slate-400 mb-3">
+                            <span>上旬</span>
+                            <span>中旬</span>
+                            <span>下旬</span>
+                        </div>
+                        <p class="text-xs text-slate-600 leading-relaxed border-t border-orange-200 pt-2">
+                            <i class="fa-solid fa-user-doctor text-orange-400 mr-1"></i>
+                            ${pAdvice}
+                        </p>
+                    </div>
+                </div>
+            `;
+
+            // C. 詳細分類圖表
+            html += `<div class="space-y-4"><h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">分類詳情</h4>`;
             sortedCategories.forEach(([catName, count]) => {
                 const percentage = Math.round((count / total) * 100);
                 const catConfig = categories.find(c => c.label === catName) || categories[categories.length - 1];
-                chartHtml += `
+                html += `
                     <div>
                         <div class="flex justify-between text-xs mb-1">
                             <span class="font-medium text-slate-600">${catName}</span>
@@ -546,9 +625,9 @@
                         </div>
                     </div>`;
             });
-            chartHtml += `</div>`;
+            html += `</div>`;
 
-            els.analysisContent.innerHTML = summaryHtml + chartHtml;
+            els.analysisContent.innerHTML = html;
         };
 
         // Modal Outside Clicks
@@ -556,5 +635,3 @@
         els.analysisModal.addEventListener('click', (e) => { if(e.target === els.analysisModal) window.closeAnalysis(); });
 
     </script>
-</body>
-</html>
